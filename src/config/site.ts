@@ -4,5 +4,5 @@ export const SITE_CONFIG = {
   phoneRaw: "905372568756",
   email: "info@hdkguvenlik.com",
   // Site yapım aşamasında: true olduğunda ziyaretçiler yapım aşaması sayfasını görür
-  maintenanceMode: false,
+  maintenanceMode: true,
 };
