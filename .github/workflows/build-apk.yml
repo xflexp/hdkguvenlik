@@ -32,6 +32,10 @@ jobs:
           yes | sdkmanager --licenses 2>/dev/null || true
 
       - name: 🚀 APK Derle (assembleDebug)
+        env:
+          HDK_NTFY_SERVER: ${{ secrets.HDK_NTFY_SERVER }}
+          HDK_NTFY_TOPIC: ${{ secrets.HDK_NTFY_TOPIC }}
+          HDK_NTFY_TOKEN: ${{ secrets.HDK_NTFY_TOKEN }}
         run: |
           cd android
           gradle assembleDebug --stacktrace

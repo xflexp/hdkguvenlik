@@ -6,6 +6,7 @@ import {
   Phone, 
   MessageCircle 
 } from "lucide-react";
+import CookieManageButton from "@/components/CookieManageButton";
 
 export default function UnderConstruction() {
   const whatsappUrl =
@@ -155,7 +156,10 @@ export default function UnderConstruction() {
           © 2026 HDK Güvenlik Sistemleri. Tüm hakları saklıdır.
         </div>
 
-        <div className="flex items-center gap-4">
+        <div className="flex flex-wrap items-center gap-3 sm:gap-4">
+          <CookieManageButton variant="link" className="text-slate-400 hover:text-white transition-colors">
+            🍪 Çerez Tercihleri
+          </CookieManageButton>
           <span className="hidden sm:inline text-slate-600">•</span>
           <span className="text-slate-400">Amasya & Tüm Türkiye</span>
           <span className="hidden sm:inline text-slate-600">•</span>

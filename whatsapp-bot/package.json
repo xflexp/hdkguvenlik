@@ -1,0 +1,16 @@
+{
+  "name": "hdk-whatsapp-ai-bot",
+  "version": "1.0.0",
+  "description": "HDK Güvenlik - %100 Ücretsiz Yapay Zeka Destekli WhatsApp Asistanı",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js"
+  },
+  "dependencies": {
+    "@whiskeysockets/baileys": "^6.7.16",
+    "dotenv": "^16.4.7",
+    "pino": "^9.6.0",
+    "qrcode-terminal": "^0.12.0"
+  }
+}

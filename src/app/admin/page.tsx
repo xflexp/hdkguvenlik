@@ -56,6 +56,9 @@ const ALL_STATUSES = ["Beklemede", "Arandı", "Keşif Planlandı", "Montaj Tamam
 
 export default function AdminPage() {
   const [isAuthenticated, setIsAuthenticated] = useState<boolean>(false);
+  const [isAuthChecking, setIsAuthChecking] = useState<boolean>(true);
+  const [isAuthConfigured, setIsAuthConfigured] = useState<boolean>(true);
+  const [isLoggingIn, setIsLoggingIn] = useState<boolean>(false);
   const [passwordInput, setPasswordInput] = useState<string>("");
   const [authError, setAuthError] = useState<string>("");
 
@@ -80,13 +83,21 @@ export default function AdminPage() {
         body: JSON.stringify({ isTest: true }),
       });
       const data = await res.json();
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       if (data.success) {
-        const osStatus = data.details?.onesignal?.success 
-          ? "✅ OneSignal: İletildi" 
-          : `⚠️ OneSignal: ${data.details?.onesignal?.error?.errors?.[0] || "Anahtar doğrulanamadı (401)"}`;
-        const ntfyStatus = data.details?.ntfy?.success 
-          ? "✅ ntfy: Başarılı" 
-          : "❌ ntfy: Hata";
+        const osStatus = data.details?.onesignal?.success
+          ? "✅ OneSignal: İletildi"
+          : data.details?.onesignal?.skipped
+          ? "ℹ️ OneSignal: Yapılandırılmadı"
+          : `⚠️ OneSignal: ${data.details?.onesignal?.error || "Hata"}`;
+        const ntfyStatus = data.details?.ntfy?.success
+          ? "✅ ntfy: Başarılı"
+          : data.details?.ntfy?.skipped
+          ? "ℹ️ ntfy: Yapılandırılmadı"
+          : `❌ ntfy: ${data.details?.ntfy?.error || "Hata"}`;
 
         setNotifyTestResult(`${ntfyStatus} | ${osStatus}`);
       } else {
@@ -99,39 +110,79 @@ export default function AdminPage() {
     }
   };
 
-  // Check login on load
+  // Check server-side HttpOnly session on load
   useEffect(() => {
-    const sessionAuth = sessionStorage.getItem("hdk_admin_auth");
-    if (sessionAuth === "true") {
-      setIsAuthenticated(true);
-      fetchLeads();
-    } else {
-      setIsLoading(false);
-    }
+    let active = true;
+    (async () => {
+      try {
+        const res = await fetch("/api/admin/session", { cache: "no-store" });
+        const data = await res.json();
+        if (!active) return;
+        setIsAuthConfigured(Boolean(data.configured));
+        if (data.authenticated) {
+          setIsAuthenticated(true);
+          fetchLeads();
+        } else {
+          setIsLoading(false);
+        }
+      } catch {
+        if (active) setIsLoading(false);
+      } finally {
+        if (active) setIsAuthChecking(false);
+      }
+    })();
+    return () => {
+      active = false;
+    };
   }, []);
 
-  const handleLogin = (e: React.FormEvent) => {
+  const handleLogin = async (e: React.FormEvent) => {
     e.preventDefault();
-    // Default admin pass
-    if (passwordInput === "hdk2026" || passwordInput === "admin") {
-      setIsAuthenticated(true);
-      sessionStorage.setItem("hdk_admin_auth", "true");
-      setAuthError("");
-      fetchLeads();
-    } else {
-      setAuthError("Geçersiz yönetici parolası! Lütfen tekrar deneyin.");
+    setAuthError("");
+    setIsLoggingIn(true);
+    try {
+      const res = await fetch("/api/admin/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ password: passwordInput }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok && data.success) {
+        setIsAuthenticated(true);
+        setPasswordInput("");
+        setAuthError("");
+        fetchLeads();
+      } else {
+        setAuthError(data.error || "Geçersiz yönetici parolası! Lütfen tekrar deneyin.");
+      }
+    } catch {
+      setAuthError("Sunucu bağlantısı sağlanamadı. Lütfen tekrar deneyin.");
+    } finally {
+      setIsLoggingIn(false);
     }
   };
 
-  const handleLogout = () => {
-    setIsAuthenticated(false);
-    sessionStorage.removeItem("hdk_admin_auth");
+  const handleLogout = async () => {
+    try {
+      await fetch("/api/admin/logout", { method: "POST" });
+    } catch {
+      // Ignore network errors during logout
+    } finally {
+      setIsAuthenticated(false);
+      setLeads([]);
+      setSelectedLead(null);
+    }
   };
 
   const fetchLeads = async () => {
     setIsLoading(true);
     try {
-      const res = await fetch("/api/leads");
+      const res = await fetch("/api/leads", { cache: "no-store" });
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        setLeads([]);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setLeads(data.leads);
@@ -150,6 +201,10 @@ export default function AdminPage() {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ id, status: newStatus }),
       });
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setLeads((prev) =>
@@ -165,7 +220,11 @@ export default function AdminPage() {
     if (!confirm("Bu talebi silmek istediğinize emin misiniz?")) return;
 
     try {
-      const res = await fetch(`/api/leads?id=${id}`, { method: "DELETE" });
+      const res = await fetch(`/api/leads?id=${encodeURIComponent(id)}`, { method: "DELETE" });
+      if (res.status === 401) {
+        setIsAuthenticated(false);
+        return;
+      }
       const data = await res.json();
       if (data.success) {
         setLeads((prev) => prev.filter((l) => l.id !== id));
@@ -176,26 +235,35 @@ export default function AdminPage() {
     }
   };
 
+  const escapeCsvCell = (value: unknown): string => {
+    let str = String(value ?? "").replace(/\r?\n/g, " ");
+    // Excel/LibreOffice formül enjeksiyonunu (CWE-1236) önlemek için önek ekle
+    if (/^[=+\-@\t\r]/.test(str)) {
+      str = `'${str}`;
+    }
+    return `"${str.replace(/"/g, '""')}"`;
+  };
+
   const exportCSV = () => {
     if (leads.length === 0) return;
 
     // Add UTF-8 BOM for Turkish character support in Excel
     const headers = ["ID", "Ad Soyad", "Telefon", "Konum", "Mekan Türü", "Paket", "Kamera Sayısı", "Durum", "Kaynak", "Tarih", "Notlar"];
     const rows = filteredLeads.map((l) => [
-      `"${l.id}"`,
-      `"${l.fullName}"`,
-      `"${l.phone}"`,
-      `"${l.location}"`,
-      `"${l.propertyType}"`,
-      `"${l.systemType}"`,
-      `"${l.cameraCount}"`,
-      `"${l.status}"`,
-      `"${l.source || "Web"}"`,
-      `"${new Date(l.createdAt).toLocaleDateString("tr-TR")}"`,
-      `"${(l.notes || "").replace(/"/g, '""')}"`,
+      escapeCsvCell(l.id),
+      escapeCsvCell(l.fullName),
+      escapeCsvCell(l.phone),
+      escapeCsvCell(l.location),
+      escapeCsvCell(l.propertyType),
+      escapeCsvCell(l.systemType),
+      escapeCsvCell(l.cameraCount),
+      escapeCsvCell(l.status),
+      escapeCsvCell(l.source || "Web"),
+      escapeCsvCell(new Date(l.createdAt).toLocaleDateString("tr-TR")),
+      escapeCsvCell(l.notes || ""),
     ]);
 
-    const csvContent = "\uFEFF" + [headers.join(";"), ...rows.map((r) => r.join(";"))].join("\n");
+    const csvContent = "\uFEFF" + [headers.map(escapeCsvCell).join(";"), ...rows.map((r) => r.join(";"))].join("\n");
     const blob = new Blob([csvContent], { type: "text/csv;charset=utf-8;" });
     const url = URL.createObjectURL(blob);
     const link = document.createElement("a");
@@ -204,6 +272,7 @@ export default function AdminPage() {
     document.body.appendChild(link);
     link.click();
     document.body.removeChild(link);
+    URL.revokeObjectURL(url);
   };
 
   // Filtered leads
@@ -224,6 +293,14 @@ export default function AdminPage() {
   const scheduledCount = leads.filter((l) => l.status === "Keşif Planlandı").length;
   const completedCount = leads.filter((l) => l.status === "Montaj Tamamlandı").length;
 
+  if (isAuthChecking) {
+    return (
+      <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4 text-slate-400 text-sm">
+        Oturum doğrulanıyor...
+      </div>
+    );
+  }
+
   if (!isAuthenticated) {
     return (
       <div className="min-h-screen bg-slate-950 flex items-center justify-center p-4">
@@ -236,6 +313,14 @@ export default function AdminPage() {
             Müşteri keşif taleplerini ve sistem siparişlerini yönetmek için giriş yapın.
           </p>
 
+          {!isAuthConfigured && (
+            <div className="mt-4 text-xs text-amber-300 bg-amber-500/10 border border-amber-500/30 p-3 rounded-lg text-left">
+              Yönetici parolası henüz tanımlanmamış. Sunucu ortam değişkenlerine{" "}
+              <code className="font-mono">ADMIN_PASSWORD_HASH</code> ve{" "}
+              <code className="font-mono">ADMIN_SESSION_SECRET</code> ekleyin.
+            </div>
+          )}
+
           <form onSubmit={handleLogin} className="mt-6 space-y-4 text-left">
             <div>
               <label className="block text-xs font-semibold text-slate-400 uppercase tracking-wider mb-2">
@@ -243,10 +328,12 @@ export default function AdminPage() {
               </label>
               <input
                 type="password"
+                autoComplete="current-password"
                 placeholder="Yönetici şifrenizi giriniz"
                 value={passwordInput}
                 onChange={(e) => setPasswordInput(e.target.value)}
-                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 text-sm"
+                disabled={isLoggingIn}
+                className="w-full px-4 py-3 bg-slate-800 border border-slate-700 rounded-xl text-white placeholder-slate-500 focus:outline-none focus:border-red-500 text-sm disabled:opacity-60"
               />
             </div>
 
@@ -258,9 +345,10 @@ export default function AdminPage() {
 
             <button
               type="submit"
-              className="w-full py-3.5 px-4 bg-red-600 hover:bg-red-500 text-white font-bold rounded-xl text-sm transition-all shadow-lg shadow-red-600/30"
+              disabled={isLoggingIn || !passwordInput}
+              className="w-full py-3.5 px-4 bg-red-600 hover:bg-red-500 disabled:opacity-50 text-white font-bold rounded-xl text-sm transition-all shadow-lg shadow-red-600/30"
             >
-              Yönetim Paneline Giriş Yap
+              {isLoggingIn ? "Doğrulanıyor..." : "Yönetim Paneline Giriş Yap"}
             </button>
           </form>
 

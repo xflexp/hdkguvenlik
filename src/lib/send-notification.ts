@@ -1,47 +1,71 @@
 /**
  * HDK Güvenlik CRM - OneSignal & Mobil Push Bildirim Servisi
- * Next.js (App Router / Pages Router / Server Actions uyumlu)
+ * Tüm anahtarlar ve kanal adları yalnızca ortam değişkenlerinden (.env.local / Vercel) okunur.
  */
 
 interface NotificationPayload {
   title: string;
   message: string;
-  url?: string; // Tıklandığında açılacak sayfa (ör: "https://hdkguvenlik.com/admin")
-  data?: Record<string, any>; // Ekstra parametreler (leadId, phone, location vb.)
+  url?: string;
+  data?: Record<string, unknown>;
 }
 
-const ONESIGNAL_APP_ID = process.env.ONESIGNAL_APP_ID || "cf68e52e-508f-4495-8e08-4dd8a1e15bb2";
-const ONESIGNAL_REST_API_KEY = process.env.ONESIGNAL_REST_API_KEY || "os_v2_app_z5uoklsqr5cjldqijxmkdyk3wlyfybplc5ouvg4s5kwzygsthcsoazbkgvtxwdecfssl2ocgojzy6ein6lvnsyrhjvy6zu2mfc3xnoq";
-const NTFY_TOPIC = "hdk-guvenlik-leads";
+interface ChannelResult {
+  success: boolean;
+  skipped?: boolean;
+  id?: string;
+  error?: string;
+}
+
+function getValidatedNtfyUrl(): string {
+  const configured = process.env.NTFY_SERVER_URL?.trim();
+  if (!configured) return "https://ntfy.sh";
+  try {
+    const parsed = new URL(configured);
+    if (parsed.protocol === "https:") {
+      return parsed.origin + parsed.pathname.replace(/\/+$/, "");
+    }
+  } catch {
+    // Geçersiz URL durumunda güvenli varsayılana dön
+  }
+  return "https://ntfy.sh";
+}
 
 /**
- * CRM Yöneticisinin telefonuna / Tüm kayıtlı admin cihazlarına bildirim gönderir
+ * CRM yöneticisinin cihazlarına bildirim gönderir.
+ * Kişisel veri (PII) sızıntısını önlemek için çağıran taraf yalnızca özet içerik göndermelidir.
  */
-export async function sendPushNotification({ title, message, url, data }: NotificationPayload) {
-  const results: { onesignal?: any; ntfy?: any } = {};
+export async function sendPushNotification({
+  title,
+  message,
+  url,
+  data,
+}: NotificationPayload): Promise<{
+  success: boolean;
+  details: { onesignal?: ChannelResult; ntfy?: ChannelResult };
+}> {
+  const results: { onesignal?: ChannelResult; ntfy?: ChannelResult } = {};
 
-  // 1. OneSignal Push Bildirimi (Eğer API anahtarları tanımlıysa)
-  if (ONESIGNAL_APP_ID && ONESIGNAL_REST_API_KEY && ONESIGNAL_APP_ID !== "senin_onesignal_app_id") {
+  const oneSignalAppId = process.env.ONESIGNAL_APP_ID?.trim();
+  const oneSignalRestApiKey = process.env.ONESIGNAL_REST_API_KEY?.trim();
+
+  // 1. OneSignal Push Bildirimi
+  if (oneSignalAppId && oneSignalRestApiKey) {
     try {
-      const payload: Record<string, any> = {
-        app_id: ONESIGNAL_APP_ID,
-        included_segments: ["Total Subscriptions"], // Uygulamayı yükleyen admin cihazına gider
+      const payload: Record<string, unknown> = {
+        app_id: oneSignalAppId,
+        included_segments: ["Total Subscriptions"],
         headings: { tr: title, en: title },
         contents: { tr: message, en: message },
         priority: 10,
       };
 
-      if (url) {
-        payload.url = url;
-      }
+      if (url) payload.url = url;
+      if (data) payload.data = data;
 
-      if (data) {
-        payload.data = data;
-      }
-
-      const authHeader = ONESIGNAL_REST_API_KEY.startsWith("os_v2_")
-        ? `Key ${ONESIGNAL_REST_API_KEY}`
-        : `Basic ${ONESIGNAL_REST_API_KEY}`;
+      const authHeader = oneSignalRestApiKey.startsWith("os_v2_")
+        ? `Key ${oneSignalRestApiKey}`
+        : `Basic ${oneSignalRestApiKey}`;
 
       const response = await fetch("https://api.onesignal.com/notifications", {
         method: "POST",
@@ -50,63 +74,89 @@ export async function sendPushNotification({ title, message, url, data }: Notifi
           Authorization: authHeader,
         },
         body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(5000),
       });
 
-      const responseData = await response.json();
+      const responseData = await response.json().catch(() => null);
       if (response.ok) {
-        console.log("[OneSignal Success] Bildirim iletildi:", responseData.id);
-        results.onesignal = { success: true, id: responseData.id };
+        results.onesignal = {
+          success: true,
+          id: typeof responseData?.id === "string" ? responseData.id : undefined,
+        };
       } else {
-        console.error("[OneSignal Error]", responseData);
-        results.onesignal = { success: false, error: responseData };
+        console.error("[OneSignal Error] Status:", response.status);
+        results.onesignal = {
+          success: false,
+          error: `İletim hatası (HTTP ${response.status})`,
+        };
       }
     } catch (error) {
       console.error("[OneSignal Exception]", error);
-      results.onesignal = { success: false, error };
+      results.onesignal = { success: false, error: "Bağlantı hatası" };
     }
-  }
-
-  // 2. ntfy.sh Anlık Bildirim (JSON Gövdesi ile - Türkçe karakter ve emoji %100 güvenli)
-  try {
-    const actions: any[] = [];
-    if (data?.phone) {
-      const cleanPhone = String(data.phone).replace(/\s+/g, "");
-      actions.push({
-        action: "view",
-        label: "📞 Müşteriyi Ara",
-        url: `tel:${cleanPhone}`,
-      });
-    }
-    if (url) {
-      actions.push({
-        action: "view",
-        label: "🛡️ Admin Paneli",
-        url: url,
-      });
-    }
-
-    const ntfyPayload = {
-      topic: NTFY_TOPIC,
-      title: title,
-      message: message,
-      priority: 5, // 5 = urgent / high
-      tags: ["camera", "bell"],
-      actions: actions.length > 0 ? actions : undefined,
+  } else {
+    results.onesignal = {
+      success: false,
+      skipped: true,
+      error: "OneSignal ortam değişkenleri tanımlı değil",
     };
-
-    const ntfyRes = await fetch("https://ntfy.sh", {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json; charset=utf-8",
-      },
-      body: JSON.stringify(ntfyPayload),
-    });
-
-    results.ntfy = { success: ntfyRes.ok };
-  } catch (err) {
-    console.error("[ntfy Error]", err);
-    results.ntfy = { success: false, error: err };
   }
 
-  return { success: true, details: results };
+  // 2. ntfy Anlık Bildirim (Yalnızca rastgele/yüksek entropili NTFY_TOPIC tanımlıysa)
+  const ntfyTopic = process.env.NTFY_TOPIC?.trim();
+  const ntfyToken = process.env.NTFY_ACCESS_TOKEN?.trim();
+
+  if (ntfyTopic && /^[a-zA-Z0-9_-]{16,128}$/.test(ntfyTopic)) {
+    try {
+      const actions: Array<{ action: string; label: string; url: string }> = [];
+      if (url && /^https:\/\/[a-zA-Z0-9.-]+/.test(url)) {
+        actions.push({
+          action: "view",
+          label: "Admin Paneli",
+          url,
+        });
+      }
+
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json; charset=utf-8",
+      };
+      if (ntfyToken) {
+        headers.Authorization = `Bearer ${ntfyToken}`;
+      }
+
+      const ntfyPayload = {
+        topic: ntfyTopic,
+        title,
+        message,
+        priority: 5,
+        tags: ["camera", "bell"],
+        actions: actions.length > 0 ? actions : undefined,
+      };
+
+      const ntfyRes = await fetch(getValidatedNtfyUrl(), {
+        method: "POST",
+        headers,
+        body: JSON.stringify(ntfyPayload),
+        signal: AbortSignal.timeout(5000),
+      });
+
+      results.ntfy = ntfyRes.ok
+        ? { success: true }
+        : { success: false, error: `HTTP ${ntfyRes.status}` };
+    } catch (err) {
+      console.error("[ntfy Error]", err);
+      results.ntfy = { success: false, error: "Bağlantı hatası" };
+    }
+  } else {
+    results.ntfy = {
+      success: false,
+      skipped: true,
+      error: "Güvenli NTFY_TOPIC (en az 16 karakter) tanımlı değil",
+    };
+  }
+
+  return {
+    success: Boolean(results.onesignal?.success || results.ntfy?.success),
+    details: results,
+  };
 }

@@ -32,7 +32,15 @@ public class LeadNotificationService extends Service {
     private static final String TAG = "HDKNotificationService";
     private static final String CHANNEL_ID = "hdk_leads_channel";
     private static final String FOREGROUND_CHANNEL_ID = "hdk_service_channel";
-    private static final String STREAM_URL = "https://ntfy.sh/hdk-guvenlik-leads/json";
+
+    private static String buildStreamUrl() {
+        String server = BuildConfig.NTFY_SERVER != null ? BuildConfig.NTFY_SERVER.trim() : "";
+        String topic = BuildConfig.NTFY_TOPIC != null ? BuildConfig.NTFY_TOPIC.trim() : "";
+        if (!server.startsWith("https://") || !topic.matches("^[a-zA-Z0-9_-]{16,128}$")) {
+            return null;
+        }
+        return server.replaceAll("/+$", "") + "/" + topic + "/json";
+    }
 
     private boolean isRunning = false;
     private Thread listenerThread;
@@ -106,14 +114,25 @@ public class LeadNotificationService extends Service {
     }
 
     private void startListening() {
+        final String streamUrl = buildStreamUrl();
+        if (streamUrl == null) {
+            Log.w(TAG, "Güvenli HDK_NTFY_TOPIC yapılandırılmamış; dinleyici başlatılmadı.");
+            isRunning = false;
+            return;
+        }
+
         listenerThread = new Thread(() -> {
             while (isRunning) {
                 HttpURLConnection conn = null;
                 BufferedReader reader = null;
                 try {
-                    URL url = new URL(STREAM_URL);
+                    URL url = new URL(streamUrl);
                     conn = (HttpURLConnection) url.openConnection();
                     conn.setRequestMethod("GET");
+                    String token = BuildConfig.NTFY_TOKEN != null ? BuildConfig.NTFY_TOKEN.trim() : "";
+                    if (!token.isEmpty()) {
+                        conn.setRequestProperty("Authorization", "Bearer " + token);
+                    }
                     conn.setReadTimeout(0); // Sonsuz dinleme (stream)
                     conn.setConnectTimeout(15000);
 
@@ -183,31 +202,8 @@ public class LeadNotificationService extends Service {
                 .setVibrate(new long[]{0, 400, 200, 400, 200, 600})
                 .setDefaults(Notification.DEFAULT_ALL);
 
-        // Mesaj içerisinden telefon numarası tespiti
-        try {
-            String[] lines = message.split("\n");
-            for (String l : lines) {
-                if (l.contains("Telefon:") || l.contains("05") || l.contains("+90")) {
-                    String phone = l.replaceAll("[^0-9+]", "");
-                    if (phone.length() >= 10) {
-                        Intent callIntent = new Intent(Intent.ACTION_DIAL, Uri.parse("tel:" + phone));
-                        PendingIntent callPending = PendingIntent.getActivity(
-                                this, (int) System.currentTimeMillis() + 1, callIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                        );
-                        builder.addAction(android.R.drawable.ic_menu_call, "📞 Hemen Ara", callPending);
-
-                        Intent waIntent = new Intent(Intent.ACTION_VIEW, Uri.parse("https://wa.me/" + phone.replace("+", "")));
-                        PendingIntent waPending = PendingIntent.getActivity(
-                                this, (int) System.currentTimeMillis() + 2, waIntent,
-                                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE
-                        );
-                        builder.addAction(android.R.drawable.ic_menu_send, "💬 WhatsApp", waPending);
-                        break;
-                    }
-                }
-            }
-        } catch (Exception ignored) {}
+        // Güvenlik gereği bildirim metninden numara ayrıştırmak yerine yetkili panele yönlendir
+        builder.addAction(android.R.drawable.ic_menu_view, "Paneli Aç", openPending);
 
         int notificationId = (int) (System.currentTimeMillis() % 100000);
         manager.notify(notificationId, builder.build());

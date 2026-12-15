@@ -1,17 +1,6 @@
-const CACHE_NAME = "hdk-guvenlik-v1";
-const STATIC_ASSETS = [
-  "/",
-  "/favicon.ico",
-  "/icon.png",
-  "/manifest.webmanifest"
-];
+const CACHE_NAME = "hdk-guvenlik-v3";
 
 self.addEventListener("install", (event) => {
-  event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => {
-      return cache.addAll(STATIC_ASSETS);
-    })
-  );
   self.skipWaiting();
 });
 
@@ -20,31 +9,31 @@ self.addEventListener("activate", (event) => {
     caches.keys().then((keys) => {
       return Promise.all(
         keys.map((key) => {
-          if (key !== CACHE_NAME) {
-            return caches.delete(key);
-          }
+          // Eski tüm önbellekleri temizle
+          return caches.delete(key);
         })
       );
+    }).then(() => {
+      return self.clients.claim();
     })
   );
-  self.clients.claim();
 });
 
 self.addEventListener("fetch", (event) => {
-  // Only handle GET requests and non-API paths
+  // Sadece GET isteklerini işle ve API isteklerine dokunma
   if (event.request.method !== "GET" || event.request.url.includes("/api/")) {
     return;
   }
 
+  // Network-First Stratejisi: Her zaman sunucudan taze veriyi çek
+  // Yalnızca internet bağlantısı yoksa önbelleğe başvur
   event.respondWith(
-    caches.match(event.request).then((cachedResponse) => {
-      if (cachedResponse) {
-        return cachedResponse;
-      }
-      return fetch(event.request).catch(() => {
-        // Fallback or offline support
-        return caches.match("/");
-      });
-    })
+    fetch(event.request)
+      .then((networkResponse) => {
+        return networkResponse;
+      })
+      .catch(() => {
+        return caches.match(event.request);
+      })
   );
 });

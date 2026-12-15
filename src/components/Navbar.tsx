@@ -71,6 +71,7 @@ export default function Navbar() {
     encodeURIComponent("Merhaba HDK Güvenlik, kamera ve güvenlik sistemleri hakkında bilgi ve fiyat teklifi almak istiyorum.");
 
   const navLinks = [
+    { name: "✨ 3D LED Ekran", href: "/led-ekran", isHighlight: true },
     { name: "Paket Sihirbazı", href: "/#sihirbaz" },
     { name: "Paketler & Fiyatlar", href: "/#fiyatlar" },
     { name: "Karşılaştır", href: "/#karsilastir" },
@@ -160,7 +161,11 @@ export default function Navbar() {
                 key={link.name}
                 href={link.href}
                 onClick={(e) => handleNavClick(e, link.href)}
-                className="text-[13px] xl:text-sm font-medium text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500 transition-colors whitespace-nowrap py-1 cursor-pointer"
+                className={`text-[13px] xl:text-sm font-medium whitespace-nowrap py-1 cursor-pointer transition-all ${
+                  (link as any).isHighlight
+                    ? "px-3 py-1 rounded-full bg-red-600/10 text-red-600 dark:bg-red-950/60 dark:text-red-400 font-bold border border-red-200 dark:border-red-900/60 hover:bg-red-600 hover:text-white dark:hover:bg-red-600 dark:hover:text-white"
+                    : "text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500"
+                }`}
               >
                 {link.name}
               </Link>
@@ -275,7 +280,11 @@ export default function Navbar() {
                 setMobileMenuOpen(false);
                 handleNavClick(e, link.href);
               }}
-              className="block py-2.5 text-base font-medium text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500 hover:bg-slate-50 dark:hover:bg-slate-900 rounded-lg px-3 transition-colors cursor-pointer"
+              className={`block py-2.5 text-base rounded-lg px-3 transition-colors cursor-pointer ${
+                (link as any).isHighlight
+                  ? "bg-red-50 dark:bg-red-950/40 text-red-600 dark:text-red-400 font-bold border border-red-200 dark:border-red-900/50"
+                  : "font-medium text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500 hover:bg-slate-50 dark:hover:bg-slate-900"
+              }`}
             >
               {link.name}
             </Link>

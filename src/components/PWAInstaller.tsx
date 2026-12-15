@@ -8,10 +8,13 @@ export default function PWAInstaller() {
   const [showPrompt, setShowPrompt] = useState(false);
 
   useEffect(() => {
-    // Register service worker
-    if ("serviceWorker" in navigator && process.env.NODE_ENV === "production") {
+    // Register and immediately update service worker
+    if ("serviceWorker" in navigator) {
       navigator.serviceWorker
         .register("/sw.js")
+        .then((reg) => {
+          reg.update();
+        })
         .catch((err) => console.log("SW register error:", err));
     }
 

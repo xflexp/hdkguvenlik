@@ -2,9 +2,32 @@ plugins {
     id 'com.android.application'
 }
 
+def localProps = new Properties()
+def localPropsFile = rootProject.file('local.properties')
+if (localPropsFile.exists()) {
+    localPropsFile.withInputStream { localProps.load(it) }
+}
+
+def getSecureProp = { String key, String fallback = "" ->
+    def envVal = System.getenv(key)
+    if (envVal != null && !envVal.trim().isEmpty()) {
+        return envVal.trim()
+    }
+    def propVal = localProps.getProperty(key)
+    return (propVal != null && !propVal.trim().isEmpty()) ? propVal.trim() : fallback
+}
+
+def escapeJavaString = { String val ->
+    return val.replace("\\", "\\\\").replace("\"", "\\\"")
+}
+
 android {
     namespace 'com.hdkguvenlik.app'
     compileSdk 34
+
+    buildFeatures {
+        buildConfig true
+    }
 
     defaultConfig {
         applicationId "com.hdkguvenlik.app"
@@ -14,11 +37,16 @@ android {
         versionName "1.0.0"
 
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
+
+        buildConfigField "String", "NTFY_SERVER", "\"${escapeJavaString(getSecureProp('HDK_NTFY_SERVER', 'https://ntfy.sh'))}\""
+        buildConfigField "String", "NTFY_TOPIC", "\"${escapeJavaString(getSecureProp('HDK_NTFY_TOPIC', ''))}\""
+        buildConfigField "String", "NTFY_TOKEN", "\"${escapeJavaString(getSecureProp('HDK_NTFY_TOKEN', ''))}\""
     }
 
     buildTypes {
         release {
-            minifyEnabled false
+            minifyEnabled true
+            shrinkResources true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
         }
         debug {
@@ -35,6 +63,6 @@ android {
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
     implementation 'com.google.android.material:material:1.11.0'
-    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
+    implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.11.0'
     implementation 'com.squareup.okhttp3:okhttp:4.12.0'
 }

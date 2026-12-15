@@ -7,15 +7,16 @@ export default function PreviewModeBanner() {
   const [collapsed, setCollapsed] = useState(false);
   const [loading, setLoading] = useState(false);
 
-  // If opened with ?preview=hdk, auto-persist the cookie for seamless navigation
+  // If opened with ?preview=<token>, exchange it via server-side validation
   useEffect(() => {
     if (typeof window !== "undefined") {
       const url = new URL(window.location.href);
-      if (url.searchParams.has("preview")) {
+      const token = url.searchParams.get("preview");
+      if (token) {
         fetch("/api/preview", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ action: "enable", preview: "hdk" }),
+          body: JSON.stringify({ action: "enable", preview: token }),
         }).catch(() => {});
       }
     }

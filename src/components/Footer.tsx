@@ -1,4 +1,5 @@
 import React from "react";
+import CookieManageButton from "@/components/CookieManageButton";
 
 export default function Footer() {
   const currentYear = new Date().getFullYear();
@@ -12,6 +13,7 @@ export default function Footer() {
       { name: "Kamera Özellikleri", href: "/#ozellikler" },
     ],
     services: [
+      { name: "3D LED Ekran Sistemleri", href: "/led-ekran" },
       { name: "Ev & Villa Kamera Sistemleri", href: "/#fiyatlar" },
       { name: "İş Yeri & Mağaza Güvenliği", href: "/#fiyatlar" },
       { name: "Fabrika & Tesis Projeleri", href: "/#fiyatlar" },
@@ -30,6 +32,7 @@ export default function Footer() {
       { name: "Anahtar Teslim Montaj Sözleşmesi", href: "/montaj-sozlesmesi" },
       { name: "Gizlilik & Güvenlik Politikası", href: "/gizlilik-politikasi" },
       { name: "KVKK Aydınlatma Metni", href: "/kvkk" },
+      { name: "Çerez Politikası", href: "/cerez-politikasi" },
       { name: "Teknik Servis & Destek", href: "/teknik-servis" },
     ],
   };
@@ -150,13 +153,16 @@ export default function Footer() {
         {/* Bottom copyright */}
         <div className="pt-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-slate-500">
           <p>© {currentYear} HDK Güvenlik Sistemleri. Tüm hakları saklıdır.</p>
-          <div className="flex items-center gap-6">
+          <div className="flex flex-wrap items-center gap-4 sm:gap-6">
             <a href="/garanti-kosullari" className="hover:text-slate-300 transition-colors">
               Garanti & İade Koşulları
             </a>
             <a href="/#kesif-formu" className="hover:text-slate-300 transition-colors">
               Ücretsiz Keşif Talebi
             </a>
+            <CookieManageButton variant="link" className="hover:text-slate-300 transition-colors">
+              🍪 Çerez Tercihleri
+            </CookieManageButton>
             <a 
               href="https://wa.me/905372568756" 
               target="_blank" 

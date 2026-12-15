@@ -70,7 +70,10 @@ public class MainActivity extends AppCompatActivity {
         WebSettings settings = webView.getSettings();
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
-        settings.setDatabaseEnabled(true);
+        settings.setDatabaseEnabled(false);
+        settings.setAllowFileAccess(false);
+        settings.setAllowContentAccess(false);
+        settings.setMixedContentMode(WebSettings.MIXED_CONTENT_NEVER_ALLOW);
         settings.setUseWideViewPort(true);
         settings.setLoadWithOverviewMode(true);
         settings.setSupportZoom(false);
@@ -79,21 +82,36 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                String url = request.getUrl().toString();
-                if (url.startsWith("tel:")) {
-                    Intent intent = new Intent(Intent.ACTION_DIAL, Uri.parse(url));
+                Uri uri = request.getUrl();
+                String url = uri.toString();
+                String scheme = uri.getScheme() != null ? uri.getScheme().toLowerCase() : "";
+                String host = uri.getHost() != null ? uri.getHost().toLowerCase() : "";
+
+                if ("tel".equals(scheme)) {
+                    Intent intent = new Intent(Intent.ACTION_DIAL, uri);
                     startActivity(intent);
                     return true;
-                } else if (url.startsWith("https://wa.me/") || url.startsWith("whatsapp://")) {
+                }
+                if (("https".equals(scheme) && "wa.me".equals(host)) || "whatsapp".equals(scheme)) {
                     try {
-                        Intent intent = new Intent(Intent.ACTION_VIEW, Uri.parse(url));
+                        Intent intent = new Intent(Intent.ACTION_VIEW, uri);
                         startActivity(intent);
-                        return true;
                     } catch (Exception e) {
                         Toast.makeText(MainActivity.this, "WhatsApp yüklü değil", Toast.LENGTH_SHORT).show();
                     }
+                    return true;
                 }
-                return false;
+                // Yalnızca kendi HTTPS alan adımızın WebView içinde açılmasına izin ver
+                if ("https".equals(scheme) && ("hdkguvenlik.com".equals(host) || "www.hdkguvenlik.com".equals(host))) {
+                    return false;
+                }
+                // Diğer HTTPS bağlantıları harici tarayıcıda aç; güvensiz şemaları engelle
+                if ("https".equals(scheme)) {
+                    try {
+                        startActivity(new Intent(Intent.ACTION_VIEW, uri));
+                    } catch (Exception ignored) {}
+                }
+                return true;
             }
 
             @Override

@@ -1,4 +1,5 @@
-// HDK Güvenlik - Mobil Anlık Bildirim Servisi (Android Push & Telegram)
+// HDK Güvenlik - Mobil Anlık Bildirim Servisi (ntfy & Telegram)
+// Tüm kanal adları ve tokenlar ortam değişkenlerinden okunur.
 
 interface NotificationLead {
   fullName: string;
@@ -10,60 +11,88 @@ interface NotificationLead {
   source?: string;
 }
 
-export const NTFY_TOPIC = "hdk-guvenlik-leads";
+function stripControlChars(value: string, maxLen: number): string {
+  return value.replace(/[\r\n\0-\x1f\x7f]+/g, " ").trim().slice(0, maxLen);
+}
 
-export async function sendPushNotification(lead: NotificationLead): Promise<{ success: boolean; error?: string }> {
+export async function sendPushNotification(
+  lead: NotificationLead
+): Promise<{ success: boolean; error?: string }> {
   try {
-    const rawPhone = lead.phone.replace(/\D/g, "");
-    const formattedPhone = rawPhone.startsWith("0") ? `9${rawPhone}` : rawPhone.startsWith("90") ? rawPhone : `90${rawPhone}`;
+    let ntfyOk = false;
+    const ntfyTopic = process.env.NTFY_TOPIC?.trim();
+    const ntfyToken = process.env.NTFY_ACCESS_TOKEN?.trim();
+    const ntfyBase = process.env.NTFY_SERVER_URL?.trim() || "https://ntfy.sh";
 
-    // 1. Android ntfy Push Notification (Sesli ve Eylem Butonlu Bildirim)
-    const ntfyResponse = await fetch(`https://ntfy.sh/${NTFY_TOPIC}`, {
-      method: "POST",
-      headers: {
-        "Title": `🚨 YENİ KEŞİF: ${lead.fullName}`,
-        "Priority": "urgent", // En yüksek öncelik: Ekranı uyandırır, sesli ve titreşimli çalar
-        "Tags": "camera,rotating_light,bell",
-        "Actions": `view, 📞 Hemen Ara, tel:${lead.phone.replace(/\s+/g, "")}; view, 💬 WhatsApp, https://wa.me/${formattedPhone}; view, 🛡️ Admin Paneli, https://hdkguvenlik.com/admin`,
-      },
-      body: [
-        `👤 Müşteri: ${lead.fullName}`,
-        `📞 Telefon: ${lead.phone}`,
-        `📍 Konum: ${lead.location}`,
-        `🛡️ Paket: ${lead.systemType}`,
-        `📹 Kamera: ${lead.cameraCount}`,
-        lead.notes ? `📝 Not: ${lead.notes}` : "",
-      ].filter(Boolean).join("\n"),
-    });
+    const safeLocation = stripControlChars(lead.location || "Amasya", 120);
+    const safeSystem = stripControlChars(lead.systemType || "Kamera Sistemi", 150);
 
-    // 2. Telegram Bot Bildirimi (Eğer ortam değişkeni veya ayar varsa)
-    const telegramToken = process.env.TELEGRAM_BOT_TOKEN;
-    const telegramChatId = process.env.TELEGRAM_CHAT_ID;
+    // 1. ntfy Push Notification (JSON body ile; header enjeksiyonu ve açık PII sızıntısı önlenir)
+    if (ntfyTopic && /^[a-zA-Z0-9_-]{16,128}$/.test(ntfyTopic)) {
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json; charset=utf-8",
+      };
+      if (ntfyToken) {
+        headers.Authorization = `Bearer ${ntfyToken}`;
+      }
 
-    if (telegramToken && telegramChatId) {
-      const telegramText = 
-        `🚨 *YENİ KEŞİF TALEBİ GELDİ!*\n\n` +
-        `👤 *Müşteri:* ${lead.fullName}\n` +
-        `📞 *Telefon:* [${lead.phone}](tel:${lead.phone.replace(/\s+/g, "")})\n` +
-        `📍 *Konum:* ${lead.location}\n` +
-        `🛡️ *Paket:* ${lead.systemType}\n` +
-        `📹 *Kamera:* ${lead.cameraCount}\n` +
-        (lead.notes ? `📝 *Not:* ${lead.notes}\n` : "");
-
-      await fetch(`https://api.telegram.org/bot${telegramToken}/sendMessage`, {
+      const ntfyResponse = await fetch(ntfyBase.replace(/\/+$/, ""), {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers,
         body: JSON.stringify({
-          chat_id: telegramChatId,
-          text: telegramText,
-          parse_mode: "Markdown",
+          topic: ntfyTopic,
+          title: "Yeni Keşif Talebi",
+          message: `${safeLocation} - ${safeSystem}. Detaylar için yönetim panelini açın.`,
+          priority: 5,
+          tags: ["camera", "bell"],
+          actions: [
+            {
+              action: "view",
+              label: "Admin Paneli",
+              url: "https://hdkguvenlik.com/admin",
+            },
+          ],
         }),
-      }).catch((err) => console.error("Telegram send error:", err));
+        signal: AbortSignal.timeout(5000),
+      });
+      ntfyOk = ntfyResponse.ok;
     }
 
-    return { success: ntfyResponse.ok };
-  } catch (error: any) {
+    // 2. Telegram Bot Bildirimi (Düz metin; Markdown enjeksiyon riski olmadan)
+    const telegramToken = process.env.TELEGRAM_BOT_TOKEN?.trim();
+    const telegramChatId = process.env.TELEGRAM_CHAT_ID?.trim();
+    let telegramOk = false;
+
+    if (telegramToken && telegramChatId) {
+      const telegramText = [
+        "YENİ KEŞİF TALEBİ GELDİ",
+        `Konum: ${safeLocation}`,
+        `Paket: ${safeSystem}`,
+        `Kamera: ${stripControlChars(lead.cameraCount || "-", 80)}`,
+        "Detaylar için: https://hdkguvenlik.com/admin",
+      ].join("\n");
+
+      const tgRes = await fetch(
+        `https://api.telegram.org/bot${telegramToken}/sendMessage`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            chat_id: telegramChatId,
+            text: telegramText,
+          }),
+          signal: AbortSignal.timeout(5000),
+        }
+      ).catch((err) => {
+        console.error("Telegram send error:", err);
+        return null;
+      });
+      telegramOk = Boolean(tgRes?.ok);
+    }
+
+    return { success: ntfyOk || telegramOk };
+  } catch (error) {
     console.error("Push notification error:", error);
-    return { success: false, error: error.message };
+    return { success: false, error: "Bildirim gönderilemedi." };
   }
 }
