@@ -131,39 +131,39 @@ export default function Navbar() {
 
   return (
     <header className="fixed top-0 left-0 right-0 z-50 bg-white/90 dark:bg-slate-950/90 backdrop-blur-md border-b border-slate-200/80 dark:border-slate-800/80 transition-all duration-300">
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-        <div className="flex items-center justify-between h-20 gap-3 xl:gap-6">
+      <div className="max-w-[1380px] mx-auto px-4 sm:px-6 lg:px-8">
+        <div className="flex items-center justify-between h-20 gap-3 xl:gap-4">
           {/* Logo */}
-          <Link href="/" className="inline-flex items-center gap-2.5 sm:gap-3 select-none group shrink-0">
-            <div className="bg-white dark:bg-white px-2.5 py-1 rounded-xl shadow-md inline-flex items-center">
+          <Link href="/" className="inline-flex items-center gap-2 sm:gap-2.5 select-none group shrink-0">
+            <div className="bg-white dark:bg-white px-2 py-1 rounded-xl shadow-md inline-flex items-center">
               {/* eslint-disable-next-line @next/next/no-img-element */}
               <img
                 src="/images/hdk-logo.png"
                 alt="HDK Güvenlik"
-                style={{ height: "38px" }}
+                style={{ height: "34px" }}
                 className="w-auto object-contain transition-transform group-hover:scale-[1.03]"
               />
             </div>
-            <div className="flex flex-col justify-center border-l border-slate-200 dark:border-slate-800 pl-2.5 sm:pl-3 shrink-0">
-              <span className="text-xs sm:text-[13px] font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 leading-tight whitespace-nowrap transition-colors">
+            <div className="flex flex-col justify-center border-l border-slate-200 dark:border-slate-800 pl-2 sm:pl-2.5 shrink-0">
+              <span className="text-[11px] sm:text-xs font-bold tracking-tight text-slate-900 dark:text-white group-hover:text-blue-600 dark:group-hover:text-blue-400 leading-tight whitespace-nowrap transition-colors">
                 Alarm &amp; Güvenlik
               </span>
-              <span className="text-[11px] sm:text-xs font-semibold tracking-tight text-blue-600 dark:text-blue-400 leading-tight whitespace-nowrap transition-colors">
+              <span className="text-[10px] sm:text-[11px] font-semibold tracking-tight text-blue-600 dark:text-blue-400 leading-tight whitespace-nowrap transition-colors">
                 Kamera Sistemleri
               </span>
             </div>
           </Link>
 
-          {/* Desktop Navigation Links */}
-          <nav className="hidden lg:flex items-center gap-3.5 xl:gap-6 2xl:gap-8 shrink-0">
+          {/* Desktop Navigation Links (Centered) */}
+          <nav className="hidden xl:flex flex-1 items-center justify-center gap-3 2xl:gap-4 min-w-0">
             {navLinks.map((link) => (
               <Link
                 key={link.name}
                 href={link.href}
                 onClick={(e) => handleNavClick(e, link.href)}
-                className={`text-[13px] xl:text-sm font-medium whitespace-nowrap py-1 cursor-pointer transition-all ${
+                className={`text-xs 2xl:text-[13px] font-medium whitespace-nowrap py-1 cursor-pointer transition-all ${
                   (link as any).isHighlight
-                    ? "px-3 py-1 rounded-full bg-red-600/10 text-red-600 dark:bg-red-950/60 dark:text-red-400 font-bold border border-red-200 dark:border-red-900/60 hover:bg-red-600 hover:text-white dark:hover:bg-red-600 dark:hover:text-white"
+                    ? "px-2.5 py-1 rounded-full bg-red-600/10 text-red-600 dark:bg-red-950/60 dark:text-red-400 font-bold border border-red-200 dark:border-red-900/60 hover:bg-red-600 hover:text-white dark:hover:bg-red-600 dark:hover:text-white"
                     : "text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500"
                 }`}
               >
@@ -181,7 +181,7 @@ export default function Navbar() {
               <button
                 type="button"
                 onClick={() => setLegalDropdownOpen(!legalDropdownOpen)}
-                className={`flex items-center gap-1.5 text-[13px] xl:text-sm font-medium transition-colors py-1 whitespace-nowrap shrink-0 ${
+                className={`flex items-center gap-1 text-xs 2xl:text-[13px] font-medium transition-colors py-1 whitespace-nowrap shrink-0 ${
                   legalDropdownOpen 
                     ? "text-red-600 font-semibold" 
                     : "text-slate-700 dark:text-slate-300 hover:text-red-600 dark:hover:text-red-500"
@@ -189,9 +189,9 @@ export default function Navbar() {
                 aria-expanded={legalDropdownOpen}
                 aria-haspopup="true"
               >
-                <span className="whitespace-nowrap">Kurumsal & Yasal</span>
+                <span className="whitespace-nowrap">Kurumsal &amp; Yasal</span>
                 <ChevronDown
-                  className={`w-3.5 h-3.5 xl:w-4 xl:h-4 shrink-0 transition-transform duration-200 ${
+                  className={`w-3.5 h-3.5 shrink-0 transition-transform duration-200 ${
                     legalDropdownOpen ? "rotate-180 text-red-600" : "text-slate-400 dark:text-slate-500"
                   }`}
                 />
@@ -242,22 +242,23 @@ export default function Navbar() {
           </nav>
 
           {/* Desktop Action Buttons: WhatsApp */}
-          <div className="hidden lg:flex items-center gap-2.5 xl:gap-3 shrink-0">
+          <div className="hidden xl:flex items-center gap-2 shrink-0">
             <a
               href={whatsappUrl}
               target="_blank"
               rel="noopener noreferrer"
-              className="inline-flex items-center gap-2 px-3.5 xl:px-5 py-2 xl:py-2.5 rounded-full text-xs xl:text-sm font-semibold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/20 hover:shadow-emerald-600/35 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap"
+              className="inline-flex items-center gap-1.5 px-3.5 2xl:px-4 py-2 rounded-full text-xs 2xl:text-[13px] font-semibold text-white bg-emerald-600 hover:bg-emerald-500 shadow-md shadow-emerald-600/20 hover:shadow-emerald-600/35 transition-all hover:scale-[1.02] active:scale-[0.98] shrink-0 whitespace-nowrap"
             >
               <MessageCircle className="w-4 h-4 fill-white text-emerald-600 shrink-0" />
               <span className="whitespace-nowrap">
-                WhatsApp: <strong className="font-bold tracking-tight">0537 256 87 56</strong>
+                <span className="hidden 2xl:inline">WhatsApp: </span>
+                <strong className="font-bold tracking-tight">0537 256 87 56</strong>
               </span>
             </a>
           </div>
 
           {/* Mobile Right Controls: Menu Button */}
-          <div className="flex lg:hidden items-center">
+          <div className="flex xl:hidden items-center">
             <button
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-slate-900 dark:hover:text-white hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
@@ -271,7 +272,7 @@ export default function Navbar() {
 
       {/* Mobile Navigation Dropdown */}
       {mobileMenuOpen && (
-        <div className="lg:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 pt-3 pb-6 space-y-2 shadow-xl max-h-[85vh] overflow-y-auto">
+        <div className="xl:hidden border-b border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950 px-4 pt-3 pb-6 space-y-2 shadow-xl max-h-[85vh] overflow-y-auto">
           {navLinks.map((link) => (
             <Link
               key={link.name}
